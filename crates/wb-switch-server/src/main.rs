@@ -2,7 +2,7 @@
 //!
 //! ```bash
 //! workbuddy-switch              # 启动本地服务 + 打开浏览器 webui
-//! workbuddy-switch serve        # 只起服务不开浏览器（--port / --no-open）
+//! workbuddy-switch serve        # 只起服务不开浏览器（--host / --port / --no-open）
 //! workbuddy-switch status       # 终端输出当前账号
 //! workbuddy-switch version      # 版本号
 //! ```
@@ -17,6 +17,10 @@ use wb_switch_core::modules::{
 
 fn default_port() -> u16 {
     57890
+}
+
+fn default_host() -> &'static str {
+    "0.0.0.0"
 }
 
 /// 后台任务：自动签到启动即核验，之后按 core 计算的下一轮延迟睡眠（未设置
@@ -139,7 +143,40 @@ async fn main() {
     }
 }
 
+/// CLI 监听地址参数：`--host 127.0.0.1` / `--host=127.0.0.1`；缺省 `0.0.0.0`。
+fn host_arg(args: &[String]) -> String {
+    let raw = args.iter().enumerate().find_map(|(index, arg)| {
+        if let Some(value) = arg.strip_prefix("--host=") {
+            return Some(value.trim());
+        }
+        arg.eq("--host")
+            .then(|| args.get(index + 1).map(|s| s.trim()).unwrap_or_default())
+    });
+    match raw {
+        Some(value) if !value.is_empty() => value.to_string(),
+        _ => default_host().to_string(),
+    }
+}
+
+fn format_addr(host: &str, port: u16) -> String {
+    if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+fn browser_addr(host: &str, port: u16) -> String {
+    let target = match host {
+        "0.0.0.0" => "127.0.0.1",
+        "::" => "::1",
+        _ => host,
+    };
+    format_addr(target, port)
+}
+
 async fn serve(args: &[String]) {
+    let host = host_arg(args);
     let mut port = default_port();
     if let Some(i) = args.iter().position(|a| a == "--port") {
         if let Some(p) = args.get(i + 1).and_then(|p| p.parse::<u16>().ok()) {
@@ -148,22 +185,24 @@ async fn serve(args: &[String]) {
     }
 
     let app = api::router();
-    let addr = format!("127.0.0.1:{port}");
+    let addr = format_addr(&host, port);
+    let open_addr = browser_addr(&host, port);
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("启动失败: 端口 {port} 被占用或不可用（{e}）。可用 --port 指定其他端口。");
+            eprintln!("启动失败: 无法绑定 {addr}（{e}）。可用 --host / --port 指定其他地址或端口。");
             std::process::exit(1);
         }
     };
 
     println!("workbuddy-switch v{}", update::APP_VERSION);
-    println!("webui: http://{addr}");
+    println!("监听地址: {addr}");
+    println!("webui: http://{open_addr}");
     println!("按 Ctrl+C 停止服务。");
 
     let no_open = args.iter().any(|a| a == "--no-open");
     if !no_open {
-        open_browser(&addr);
+        open_browser(&open_addr);
     }
 
     spawn_background_loops();
@@ -195,7 +234,7 @@ fn open_browser(addr: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::variant_arg;
+    use super::{browser_addr, format_addr, host_arg, variant_arg};
     use wb_switch_core::modules::variant::WbVariant;
 
     fn args(items: &[&str]) -> Vec<String> {
@@ -233,5 +272,26 @@ mod tests {
             variant_arg(&args(&["--variant=ai", "status"])),
             WbVariant::Ai
         );
+    }
+
+    #[test]
+    fn cli_host_defaults_to_all_interfaces() {
+        assert_eq!(host_arg(&args(&["serve"])), "0.0.0.0");
+        assert_eq!(host_arg(&args(&["serve", "--host"])), "0.0.0.0");
+        assert_eq!(host_arg(&args(&["serve", "--host="])), "0.0.0.0");
+        assert_eq!(
+            host_arg(&args(&["serve", "--host", "127.0.0.1"])),
+            "127.0.0.1"
+        );
+        assert_eq!(host_arg(&args(&["serve", "--host=127.0.0.1"])), "127.0.0.1");
+    }
+
+    #[test]
+    fn cli_addr_formats_ipv4_and_ipv6() {
+        assert_eq!(format_addr("0.0.0.0", 57890), "0.0.0.0:57890");
+        assert_eq!(format_addr("::", 57890), "[::]:57890");
+        assert_eq!(browser_addr("0.0.0.0", 57890), "127.0.0.1:57890");
+        assert_eq!(browser_addr("::", 57890), "[::1]:57890");
+        assert_eq!(browser_addr("192.168.1.10", 8080), "192.168.1.10:8080");
     }
 }

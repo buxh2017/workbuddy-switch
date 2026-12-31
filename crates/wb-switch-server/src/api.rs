@@ -1,7 +1,7 @@
 //! HTTP API 层：把 wb-switch-core 暴露为本地 REST 接口，供 webui（浏览器）调用。
 //!
-//! 路由设计对应 Python 版 server.py 与桌面端 commands.rs。仅绑定 127.0.0.1，
-//! token 不出本机。
+//! 路由设计对应 Python 版 server.py 与桌面端 commands.rs。默认绑定 0.0.0.0，
+//! 可通过 `--host` 覆盖（如 `--host 127.0.0.1` 仅限本机访问）。
 
 use std::collections::HashMap;
 use std::sync::Mutex;
