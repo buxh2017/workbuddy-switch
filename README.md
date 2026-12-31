@@ -29,7 +29,7 @@ xattr -rd com.apple.quarantine "/Applications/workbuddy-switch.app"
 
 应用能启动但切换账号时提示无权限，请参阅下方 [macOS 权限说明](#macos-权限说明)。
 
-另有 npm / webui 版本可在浏览器中使用，见文末 [npm / webui 版本](#npm--webui-版本)。
+另有 webui / CLI 版本可在浏览器中使用，见文末 [webui / CLI 版本（本 Fork 安装方式）](#webui--cli-版本本-fork-安装方式)。
 
 ## 功能
 
@@ -135,13 +135,52 @@ Token 统计页按来源展示 Token 总览与趋势、构成占比、活跃热�
 2. 优先在 **App 管理** 里打开 workbuddy-switch 开关；若没有，则去 **完全磁盘访问** 把 workbuddy-switch 拖进带箭头的框
 3. 授权后重启本应用生效；设置页「权限检测」可随时验证
 
-## npm / webui 版本
+## webui / CLI 版本（本 Fork 安装方式）
+
+本 Fork 默认修改为：
+- 监听地址改为 `0.0.0.0:57890`（支持局域网/其他主机直接访问，可通过 `--host 127.0.0.1` 改回仅限本机）。
+- 启动后默认**不自动打开浏览器**（需要时可显式加 `--open`）。
+- 通过 GitHub Actions 的 `server-binary` 工作流构建并发布 **Linux x64（含 WSL）** 与 **Windows x64** 二进制到 [Releases](https://github.com/buxh2017/workbuddy-switch/releases)。
+
+### WSL / Linux 一键安装
 
 ```bash
-npm i -g workbuddy-switch
-workbuddy-switch              # 启动本地服务 + 自动打开浏览器
-workbuddy-switch status       # 终端查看当前账号
+# 自动下载最新 server-v* Release 并安装到 /usr/local/bin/workbuddy-switch
+# （如检测到旧版全局 npm 包 workbuddy-switch 会自动卸载）
+curl -fsSL https://raw.githubusercontent.com/buxh2017/workbuddy-switch/main/scripts/install-linux.sh | bash
 ```
+
+指定版本安装：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/buxh2017/workbuddy-switch/main/scripts/install-linux.sh | bash -s -- server-v0.1.62
+```
+
+### WSL / Linux 手动安装
+
+从 [Releases](https://github.com/buxh2017/workbuddy-switch/releases) 下载 `wb-switch-linux-x64` 后执行：
+
+```bash
+npm uninstall -g workbuddy-switch
+chmod +x wb-switch-linux-x64
+sudo mv wb-switch-linux-x64 /usr/local/bin/workbuddy-switch
+```
+
+### Windows
+
+从 [Releases](https://github.com/buxh2017/workbuddy-switch/releases) 下载 `wb-switch-win32-x64.exe`，可在终端中直接运行（也可重命名为 `workbuddy-switch.exe` 并加入 `PATH`）。
+
+### 启动与常用参数
+
+```bash
+workbuddy-switch                    # 默认监听 0.0.0.0:57890，不打开浏览器
+workbuddy-switch --host 127.0.0.1   # 仅限本机访问
+workbuddy-switch --port 8080        # 指定端口
+workbuddy-switch --open             # 需要时显式打开浏览器
+workbuddy-switch status             # 终端查看当前账号
+```
+
+> **安全提醒**：webui HTTP API 无鉴权，默认绑定 `0.0.0.0` 后，能访问 `57890` 端口的主机均可读取/切换/导出账号信息，建议仅在可信网络环境使用，或配合防火墙/`--host 127.0.0.1` 限制访问。
 
 界面与桌面 App 一致，功能覆盖上方全部模块，但不提供会话悬浮窗（桌面版专属）。webui 模式下的 macOS 权限由启动服务的终端进程决定；若终端已授权完全磁盘访问则无需额外操作。
 
