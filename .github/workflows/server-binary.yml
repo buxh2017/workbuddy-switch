@@ -1,0 +1,142 @@
+name: server-binary
+
+on:
+  push:
+    tags: ["server-v*"]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "要编译的平台"
+        type: choice
+        default: all
+        options:
+          - all
+          - linux-x64
+          - win-x64
+          - mac-arm64
+          - mac-x64
+
+permissions:
+  contents: write
+
+jobs:
+  select-matrix:
+    name: Select platforms
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          all_platforms = [
+              {
+                  "name": "linux-x64",
+                  "os": "ubuntu-latest",
+                  "target": "x86_64-unknown-linux-gnu",
+                  "cli_bin": "wb-switch-linux-x64",
+              },
+              {
+                  "name": "win-x64",
+                  "os": "windows-latest",
+                  "target": "x86_64-pc-windows-msvc",
+                  "cli_bin": "wb-switch-win32-x64.exe",
+              },
+              {
+                  "name": "mac-arm64",
+                  "os": "macos-14",
+                  "target": "aarch64-apple-darwin",
+                  "cli_bin": "wb-switch-darwin-arm64",
+              },
+              {
+                  "name": "mac-x64",
+                  "os": "macos-14",
+                  "target": "x86_64-apple-darwin",
+                  "cli_bin": "wb-switch-darwin-x64",
+              },
+          ]
+          event = os.environ.get("EVENT_NAME", "")
+          platform = (os.environ.get("PLATFORM") or "all").strip()
+          if event != "workflow_dispatch" or platform in ("", "all"):
+              selected = all_platforms
+          else:
+              selected = [p for p in all_platforms if p["name"] == platform]
+              if not selected:
+                  raise SystemExit(f"unknown platform: {platform}")
+          matrix = json.dumps({"include": selected})
+          out = os.environ["GITHUB_OUTPUT"]
+          with open(out, "a", encoding="utf-8") as f:
+              f.write("matrix<<EOF\n")
+              f.write(matrix + "\n")
+              f.write("EOF\n")
+          PY
+
+  build:
+    name: ${{ matrix.name }}
+    needs: select-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-matrix.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+          rustflags: ""
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build server binary
+        shell: bash
+        run: |
+          cargo build -p wb-switch-server --release --target ${{ matrix.target }}
+          mkdir -p dist-bin
+          SRC="target/${{ matrix.target }}/release/wb-switch"
+          [ -f "$SRC.exe" ] && SRC="$SRC.exe"
+          cp "$SRC" "dist-bin/${{ matrix.cli_bin }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.cli_bin }}
+          path: dist-bin/${{ matrix.cli_bin }}
+          if-no-files-found: error
+
+  release:
+    name: Upload server binaries to GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/server-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*

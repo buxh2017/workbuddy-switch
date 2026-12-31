@@ -1,8 +1,8 @@
 //! workbuddy-switch CLI：npm 安装形态的入口。
 //!
 //! ```bash
-//! workbuddy-switch              # 启动本地服务 + 打开浏览器 webui
-//! workbuddy-switch serve        # 只起服务不开浏览器（--host / --port / --no-open）
+//! workbuddy-switch              # 启动本地服务（默认监听 0.0.0.0:57890，不自动打开浏览器）
+//! workbuddy-switch serve        # 同上（可选 --host / --port / --open / --no-open）
 //! workbuddy-switch status       # 终端输出当前账号
 //! workbuddy-switch version      # 版本号
 //! ```
@@ -175,6 +175,13 @@ fn browser_addr(host: &str, port: u16) -> String {
     format_addr(target, port)
 }
 
+/// 默认不自动打开浏览器；显式传入 `--open` 且未传 `--no-open` 时才打开。
+fn should_open_browser(args: &[String]) -> bool {
+    let open = args.iter().any(|a| a == "--open");
+    let no_open = args.iter().any(|a| a == "--no-open");
+    open && !no_open
+}
+
 async fn serve(args: &[String]) {
     let host = host_arg(args);
     let mut port = default_port();
@@ -200,8 +207,7 @@ async fn serve(args: &[String]) {
     println!("webui: http://{open_addr}");
     println!("按 Ctrl+C 停止服务。");
 
-    let no_open = args.iter().any(|a| a == "--no-open");
-    if !no_open {
+    if should_open_browser(args) {
         open_browser(&open_addr);
     }
 
@@ -234,7 +240,7 @@ fn open_browser(addr: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{browser_addr, format_addr, host_arg, variant_arg};
+    use super::{browser_addr, format_addr, host_arg, should_open_browser, variant_arg};
     use wb_switch_core::modules::variant::WbVariant;
 
     fn args(items: &[&str]) -> Vec<String> {
@@ -293,5 +299,14 @@ mod tests {
         assert_eq!(browser_addr("0.0.0.0", 57890), "127.0.0.1:57890");
         assert_eq!(browser_addr("::", 57890), "[::1]:57890");
         assert_eq!(browser_addr("192.168.1.10", 8080), "192.168.1.10:8080");
+    }
+
+    #[test]
+    fn cli_browser_defaults_to_no_open() {
+        assert!(!should_open_browser(&args(&["serve"])));
+        assert!(!should_open_browser(&args(&["serve", "--no-open"])));
+        assert!(should_open_browser(&args(&["serve", "--open"])));
+        let both = args(&["serve", "--open", "--no-open"]);
+        assert!(!should_open_browser(&both));
     }
 }
