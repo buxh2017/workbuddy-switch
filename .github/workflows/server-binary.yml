@@ -13,8 +13,8 @@ on:
           - all
           - linux-x64
           - win-x64
-          - mac-arm64
-          - mac-x64
+          # - mac-arm64
+          # - mac-x64
 
 permissions:
   contents: write
@@ -46,18 +46,19 @@ jobs:
                   "target": "x86_64-pc-windows-msvc",
                   "cli_bin": "wb-switch-win32-x64.exe",
               },
-              {
-                  "name": "mac-arm64",
-                  "os": "macos-latest",
-                  "target": "aarch64-apple-darwin",
-                  "cli_bin": "wb-switch-darwin-arm64",
-              },
-              {
-                  "name": "mac-x64",
-                  "os": "macos-latest",
-                  "target": "x86_64-apple-darwin",
-                  "cli_bin": "wb-switch-darwin-x64",
-              },
+              # Mac runner 排队较久，暂不构建；需要时取消注释即可
+              # {
+              #     "name": "mac-arm64",
+              #     "os": "macos-latest",
+              #     "target": "aarch64-apple-darwin",
+              #     "cli_bin": "wb-switch-darwin-arm64",
+              # },
+              # {
+              #     "name": "mac-x64",
+              #     "os": "macos-latest",
+              #     "target": "x86_64-apple-darwin",
+              #     "cli_bin": "wb-switch-darwin-x64",
+              # },
           ]
           event = os.environ.get("EVENT_NAME", "")
           platform = (os.environ.get("PLATFORM") or "all").strip()
